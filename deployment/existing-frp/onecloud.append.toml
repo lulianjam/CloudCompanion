@@ -1,0 +1,16 @@
+# Append only once to the frpc.toml used by the running local service.
+# The two placeholders below are examples. Keep the existing SSH proxy.
+
+[[proxies]]
+name = "cloudcar-onecloud-web"
+type = "stcp"
+secretKey = "REPLACE_STCP_KEY"
+localIP = "127.0.0.1"
+localPort = 8080
+
+[[proxies]]
+name = "cloudcar-onecloud-video"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 8189
+remotePort = 8189

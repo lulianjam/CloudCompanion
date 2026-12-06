@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "CloudCompanion 遥控台",
+  "short_name": "小车遥控",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b121a",
+  "theme_color": "#0b121a",
+  "icons": [
+    {"src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

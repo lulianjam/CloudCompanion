@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小车 Wi‑Fi 配网</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/wifi-setup.js" defer></script>
+</head>
+<body>
+  <main>
+    <p><a href="/">返回遥控台</a></p>
+    <h1>小车 Wi‑Fi 配网</h1>
+    <p>请先按下小车底部的 Reset 按钮，让它进入配网模式。填写 OneCloud 所在 Wi‑Fi 的密码。</p>
+    <form id="wifi-setup" hidden>
+      <p><label for="wifi-password">Wi‑Fi 密码</label><br>
+        <input id="wifi-password" type="password" autocomplete="off" maxlength="128"></p>
+      <p><label for="wifi-device">小车设备 ID（选填）</label><br>
+        <input id="wifi-device" type="text" autocomplete="off" maxlength="127"></p>
+      <p><label><input id="wifi-reset" type="checkbox" required> 已按下车底 Reset</label></p>
+      <button type="submit" class="secondary">开始配网</button>
+    </form>
+    <p id="wifi-result" role="status">正在检查配网入口…</p>
+  </main>
+</body>
+</html>

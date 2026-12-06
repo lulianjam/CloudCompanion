@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b121a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>CloudCompanion 遥控台</title>
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="apple-touch-icon" href="/app-icon-180.png">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/remote.js" defer></script>
+  <script src="/video.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="topbar">
+    <div class="identity">
+      <p class="brand">CloudCompanion</p>
+      <h1>小车遥控台</h1>
+    </div>
+    <div id="telemetry" class="telemetry" hidden aria-label="小车状态">
+      <div class="connection telemetry-item" id="status" role="status" data-state="off">连接中…</div>
+      <div class="telemetry-item"><span>电量</span><strong id="battery">—</strong></div>
+      <div class="telemetry-item address"><span>小车地址</span><strong id="address">—</strong></div>
+    </div>
+  </header>
+
+  <section id="pairing" class="card" role="status">
+    <h2>扫码配对</h2>
+    <p id="pairing-message">正在检查此浏览器的配对状态…</p>
+    <form id="pairing-form" hidden>
+      <label for="pairing-link">也可以粘贴一次性配对链接</label>
+      <div class="pairing-fields">
+        <input id="pairing-link" type="url" autocomplete="off" spellcheck="false" maxlength="512" required>
+        <button class="secondary" type="submit">配对</button>
+      </div>
+    </form>
+  </section>
+
+  <div id="console" class="console" hidden>
+    <section class="card camera" aria-labelledby="video-title">
+      <div class="card-heading">
+        <h2 id="video-title">实时画面</h2>
+        <span id="video-state" class="video-state" role="status">正在连接</span>
+      </div>
+      <div class="picture">
+        <video id="camera-video" muted autoplay playsinline aria-label="小车实时画面"></video>
+        <div id="video-overlay" class="video-overlay">正在检查视频…</div>
+      </div>
+      <div id="video-actions-desktop">
+        <div class="video-actions" role="group" aria-label="视频操作">
+          <div class="video-quality" hidden>
+            <label class="visually-hidden" for="video-quality">清晰度</label>
+            <select id="video-quality" disabled></select>
+            <output id="video-resolution" aria-label="实际视频分辨率"></output>
+          </div>
+          <button id="video-toggle" type="button" class="secondary" hidden>播放视频</button>
+          <button id="video-sound" type="button" class="secondary" aria-pressed="false" aria-label="开启音频" disabled>
+            <span class="audio-icon" aria-hidden="true">🔇</span><span class="audio-action">开启音频</span>
+          </button>
+          <button id="video-fullscreen" type="button" class="secondary" disabled>全屏</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card driver" aria-labelledby="drive-title">
+      <div id="driver-telemetry"></div>
+      <div class="card-heading"><h2 id="drive-title">驾驶</h2><span class="hint">按住移动</span></div>
+      <div class="pad" aria-label="驾驶方向键">
+        <button class="forward key" data-direction="forward" aria-label="前进" disabled><span aria-hidden="true">↑</span>前进</button>
+        <button class="left key" data-direction="left" aria-label="左转" disabled><span aria-hidden="true">←</span>左转</button>
+        <button id="stop" class="stop key" aria-label="停止" disabled><span aria-hidden="true">■</span>停止</button>
+        <button class="right key" data-direction="right" aria-label="右转" disabled><span aria-hidden="true">→</span>右转</button>
+        <button class="reverse key" data-direction="reverse" aria-label="后退" disabled><span aria-hidden="true">↓</span>后退</button>
+      </div>
+      <p class="hint keys">方向键 / WASD 移动 · 空格停止</p>
+      <p id="notice" class="notice" aria-live="polite" hidden></p>
+    </section>
+
+    <section class="card accessories" aria-label="镜头、灯光和视频工具">
+      <div class="accessory">
+        <div class="card-heading"><h2>摄像头</h2><span class="hint">按住调整</span></div>
+        <div class="camera-keys">
+          <button class="secondary key" type="button" data-camera="up" disabled><span aria-hidden="true">⌃</span> 镜头上仰</button>
+          <button class="secondary key" type="button" data-camera="down" disabled><span aria-hidden="true">⌄</span> 镜头下俯</button>
+        </div>
+      </div>
+      <div class="utility">
+        <div class="light-row">
+          <h2 id="light-title">车灯</h2>
+          <button id="light" class="light-switch" type="button" role="switch" aria-labelledby="light-title" aria-checked="false" disabled>
+            <span id="light-state">关闭</span><span class="switch-track" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div id="video-actions-mobile"></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

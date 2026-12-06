@@ -1,0 +1,13 @@
+serverAddr = "127.0.0.1"
+serverPort = 52433
+loginFailExit = false
+auth.method = "token"
+auth.token = "REPLACE_FRP_TOKEN"
+
+[[visitors]]
+name = "cloudcar-vps-visitor"
+type = "stcp"
+serverName = "cloudcar-onecloud-web"
+secretKey = "REPLACE_STCP_KEY"
+bindAddr = "127.0.0.1"
+bindPort = 18080

@@ -1,0 +1,17 @@
+{
+    admin off
+    auto_https disable_redirects
+    skip_install_trust
+    default_sni car.example.com
+    servers {
+        protocols h1 h2
+    }
+}
+
+https://car.example.com:8443 {
+    tls internal
+    basic_auth {
+        owner REPLACE_CADDY_PASSWORD_HASH
+    }
+    reverse_proxy 127.0.0.1:18080
+}
