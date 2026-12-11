@@ -19,7 +19,8 @@ from urllib.parse import urlsplit
 from camera import DIAGNOSTICS, WHEP, camera_from_args
 from pairing import DEFAULT_DB, HOST, SESSION_SECONDS, Pairing
 from viewers import Viewers
-from protocol import FrameBuffer, PERIOD, decode, motion
+from protocol import FrameBuffer, PERIOD, decode, motion, speed
+from version import __version__
 from wifi_setup import WifiSetup
 
 LEASE = 0.45
@@ -45,7 +46,7 @@ CAMERA = {"up": 1, "down": 2}
 NEUTRAL = {"drive": "stop", "camera": 0}
 DRIVE_DIRECTIONS = ("forward", "reverse", "left", "right")
 PRESS_ACTIONS = ("start", "hold", "release")
-ACTIONS = PRESS_ACTIONS + ("camera_start", "camera_hold", "camera_release", "light", "stop")
+ACTIONS = PRESS_ACTIONS + ("camera_start", "camera_hold", "camera_release", "light", "stop", "wheel_trim")
 
 
 class Car:
@@ -63,6 +64,11 @@ class Car:
         self.sequences = OrderedDict()
         self.battery = self.charging = None
         self.received_at = 0
+        self.trim = None
+        self.trim_sent = False
+        self.trim_result = "unknown"
+        self.trim_reconnect = False
+        self.wheels = None
         self.thread = threading.Thread(target=self.run, name="car-tcp", daemon=True)
 
     def reset_press(self, channel):
@@ -75,12 +81,18 @@ class Car:
 
     def release_client(self, client):
         with self.lock:
+            if self.trim and self.trim[0] == client:
+                self.finish_trim("cancelled")
             for channel, (owner, _, _) in tuple(self.pressed.items()):
                 if owner == client:
                     self.reset_press(channel)
 
     def disconnect(self):
         with self.lock:
+            if self.trim:
+                self.finish_trim("disconnected")
+            self.trim_reconnect = False
+            self.wheels = None
             self.ready = False
             self.epoch += 1
             self.sequences.clear()
@@ -88,12 +100,28 @@ class Car:
             self.battery = self.charging = None
 
     def expire(self, now):
+        if self.trim and now >= self.trim[3]:
+            self.finish_trim("timeout")
         for channel, (_, _, until) in tuple(self.pressed.items()):
             if now >= until:
                 self.reset_press(channel)
 
     def busy_for(self, client):
-        return any(owner != client for owner, _, _ in self.pressed.values())
+        return bool(self.trim) or any(owner != client for owner, _, _ in self.pressed.values())
+
+    def finish_trim(self, result):
+        if result == "success":
+            self.wheels = {"left": self.trim[1], "right": self.trim[2]}
+        self.trim = None
+        self.trim_sent = False
+        self.trim_result = result
+        if result in ("cancelled", "timeout"):
+            # Drain any delayed acknowledgement by retiring this TCP connection.
+            self.trim_reconnect = True
+            self.ready = False
+            self.epoch += 1
+            self.sequences.clear()
+        self.clear_motion()
 
     def status(self, client):
         with self.lock:
@@ -101,6 +129,9 @@ class Car:
             self.expire(now)
             stale = now - self.received_at > STALE_STATUS
             return {
+                "version": __version__,
+                "wheel_trim": {"pending": self.trim is not None, "result": self.trim_result,
+                               "confirmed": self.wheels},
                 "ready": self.ready,
                 "epoch": self.epoch,
                 "busy": self.busy_for(client),
@@ -117,6 +148,8 @@ class Car:
             self.expire(now)
             # A paired tab can stop both motors even with an outdated epoch.
             if action == "stop":
+                if self.trim:
+                    self.finish_trim("cancelled")
                 self.clear_motion()
                 self.epoch += 1
                 self.sequences.clear()
@@ -134,6 +167,17 @@ class Car:
                 self.sequences.clear()
                 return "connection_changed"
             self.sequences[key] = sequence
+            if action == "wheel_trim":
+                if self.busy_for(client):
+                    return "busy"
+                self.clear_motion()
+                self.epoch += 1
+                self.sequences.clear()
+                self.trim = (client, direction["left"], direction["right"], now + 10)
+                self.trim_sent = False
+                self.trim_result = "pending"
+                self.wheels = None
+                return None
             owner, value, _ = self.pressed.get(channel, (None, None, 0))
             if command == "release":
                 if owner == client:
@@ -173,10 +217,16 @@ class Car:
                     return
                 with self.lock:
                     self.expire(now)
+                    if self.trim_reconnect:
+                        return
                     drive, camera = (self.value("drive"), self.value("camera")) if verified else ("stop", 0)
                     frame = motion(drive, camera=camera, light=int(self.light))
                     if self.neutral_pending or frame != last or now >= next_send:
-                        sock.sendall(frame)
+                        if verified and self.trim and not self.neutral_pending:
+                            sock.sendall(speed(self.trim[1], self.trim[2]))
+                            self.trim_sent = True
+                        else:
+                            sock.sendall(frame)
                         self.neutral_pending.clear()
                         last = frame
                         next_send = now + PERIOD
@@ -187,6 +237,12 @@ class Car:
                 if not chunk:
                     return
                 for frame in reader.feed(chunk):
+                    if frame[4] == 3:
+                        result = decode(frame)
+                        with self.lock:
+                            if self.trim and self.trim_sent and result["kind"] == "speed_ack":
+                                self.finish_trim("success" if result["success"] else "rejected")
+                        continue
                     if frame[4] != 1:
                         continue
                     result = decode(frame)
@@ -221,7 +277,7 @@ class Car:
 
 
 class Request(BaseHTTPRequestHandler):
-    server_version = "CloudCarLAN/1"
+    server_version = "CloudCompanion/" + __version__
     timeout = 2
 
     def __init__(self, *args, car, pairing, viewers, camera=None, video_mode="disabled",
@@ -323,7 +379,9 @@ class Request(BaseHTTPRequestHandler):
         self.reply(200, {"paired": True}, {"Set-Cookie": value})
 
     def do_GET(self):
-        if self.path in FILES:
+        if self.path == "/api/version":
+            self.reply(200, {"version": __version__})
+        elif self.path in FILES:
             filename, mime = FILES[self.path]
             self.send_payload(200, (STATIC / filename).read_bytes(), mime)
         elif self.path == "/api/wifi-setup":
@@ -436,6 +494,11 @@ class Request(BaseHTTPRequestHandler):
                 or (action in ("camera_start", "camera_hold") and direction not in ("up", "down"))
                 or (action == "light" and type(direction) is not bool)):
                 raise ValueError
+            if action == "wheel_trim" and (
+                not isinstance(direction, dict) or set(direction) != {"left", "right"}
+                or any(type(value) is not int or not 0 <= value <= 100 for value in direction.values())
+            ):
+                raise ValueError
         except (ValueError, KeyError, TypeError, OSError):
             return self.reply(400, {"error": "bad_request"})
         error = self.viewers.command(key, epoch, sequence, action, direction)
@@ -486,6 +549,7 @@ def https_origin(url):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version="CloudCompanion " + __version__)
     parser.add_argument("--car", type=private_address, default="192.168.1.100")
     parser.add_argument("--car-port", type=int, default=80)
     parser.add_argument("--port", type=int, default=8080, help="browser port")
@@ -520,6 +584,7 @@ def main():
 
 
 def serve(args, camera, video_mode, wifi_setup=None):
+    print("CloudCompanion " + __version__, flush=True)
     car = Car(args.car, args.car_port)
     pairing = Pairing(args.state)
     viewers = Viewers(car, pairing, camera)

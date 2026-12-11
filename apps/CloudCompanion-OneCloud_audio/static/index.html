@@ -99,6 +99,22 @@
       </div>
     </section>
   </div>
+  <p class="settings-entry"><button id="wheel-settings" class="secondary" type="button">轮速微调</button>
+    <span id="app-version"></span></p>
+  <dialog id="wheel-dialog" aria-labelledby="wheel-title">
+    <h2 id="wheel-title">左右轮微调</h2>
+    <p>先架空车轮，再应用设置。向左跑偏可略微降低右轮，向右跑偏可略微降低左轮，每次建议调整 2–5。</p>
+    <p id="wheel-confirmed">当前轮速未知，请填写两侧比例。</p>
+    <form id="wheel-form">
+      <label>左轮比例（0–100）<input id="wheel-left" type="number" min="0" max="100" step="1" required></label>
+      <label>右轮比例（0–100）<input id="wheel-right" type="number" min="0" max="100" step="1" required></label>
+      <p><label><input id="wheel-safe" type="checkbox" required> 已架空车轮</label></p>
+      <button id="wheel-apply" class="secondary" type="submit" disabled>停车并应用</button>
+      <button id="wheel-close" class="secondary" type="button">关闭</button>
+    </form>
+    <p id="wheel-result" role="status"></p>
+    <p>默认不自动下发比例。成功只表示收到小车确认，重启后请重新确认实际效果。</p>
+  </dialog>
 </main>
 </body>
 </html>

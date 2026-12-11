@@ -1,5 +1,7 @@
 # CloudCompanion
 
+当前版本 **1.1.0**。运行 `python3 cloudcar_web.py --version`，或查看网页「轮速微调」旁的版本标记。[更新记录](CHANGELOG.md)
+
 通过树莓派或 OneCloud，在手机和电脑浏览器中遥控 CloudCompanion 小车，接收现场画面和可用音频。
 
 ## 功能
@@ -83,7 +85,13 @@ python3 cloudcar_pair.py revoke DEVICE_ID
 
 Opus 模式需要 PATH 中有支持 libopus 的 FFmpeg。弱性能设备优先实测直通模式。多人同时选择不同档位会按需拉取多路。
 
-目前的网页功能提供小车声音下行。手机讲话上行、修改小车访问密码和网页两轮比例设置仍待接入。
+目前的网页功能提供小车声音下行。手机讲话上行和修改小车访问密码仍待接入。
+
+## 左右轮微调
+
+点击「轮速微调」，先架空车轮，分别填写左轮和右轮的 0–100 比例，点击「停车并应用」。只有收到小车成功回包才显示确认值，超时或断线会显示状态未知。设置期间锁定驾驶，关闭窗口、停止或页面离开会取消待处理设置。
+
+向左跑偏可以略微降低右轮比例，向右跑偏可以略微降低左轮比例。每次建议只调 2–5，应用后再落地短距离测试。这些数值是原厂左右轮比例设置，当前固件是否持久保存需要实车确认。页面启动和重连不会自动下发数值，无法读取当前比例时显示未知。
 
 ## Wi‑Fi 配网
 
@@ -105,7 +113,7 @@ iPhone 在 Safari 的分享菜单中添加到主屏幕，开启作为网页 App 
 
 ```bash
 python3 -m compileall -q apps/CloudCompanion-OneCloud_audio
-PYTHONPATH=apps/CloudCompanion-OneCloud_audio python3 -m unittest discover -s qa -p test_protocol.py -v
+PYTHONPATH=apps/CloudCompanion-OneCloud_audio python3 -m unittest discover -s qa -p 'test_*.py' -v
 node --check apps/CloudCompanion-OneCloud_audio/static/remote.js
 node --check apps/CloudCompanion-OneCloud_audio/static/video.js
 node --check apps/CloudCompanion-OneCloud_audio/static/wifi-setup.js

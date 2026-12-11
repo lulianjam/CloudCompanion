@@ -11,6 +11,22 @@ const controls = {
 const stopButton = document.querySelector("#stop");
 const lightButton = document.querySelector("#light");
 const lightState = document.querySelector("#light-state");
+const wheelDialog = document.querySelector("#wheel-dialog");
+const wheelApply = document.querySelector("#wheel-apply");
+const wheelResult = document.querySelector("#wheel-result");
+const wheelConfirmed = document.querySelector("#wheel-confirmed");
+const wheelLeft = document.querySelector("#wheel-left");
+const wheelRight = document.querySelector("#wheel-right");
+let trimPending = false;
+let trimRequest = false;
+const trimMessages = {
+  pending: "正在应用，等待小车确认…",
+  success: "小车已确认。请落地短距离测试跑偏情况。",
+  rejected: "小车拒绝此设置，请重新核对比例。",
+  timeout: "等待确认超时，实际设置状态未知，请检查连接后重试。",
+  disconnected: "连接中断，实际设置状态未知。",
+  cancelled: "应用已取消，实际设置状态未知。",
+};
 
 const pairingPanel = document.querySelector("#pairing");
 const pairingMessage = document.querySelector("#pairing-message");
@@ -86,7 +102,7 @@ function showError(code) {
 function updateButtons() {
   for (const [channel, buttons] of Object.entries(controls)) {
     for (const button of buttons) {
-      button.disabled = !foreground || !ready || busy;
+      button.disabled = !foreground || !ready || busy || wheelDialog.open;
       if (active[channel]?.direction === (button.dataset.direction || button.dataset.camera)) {
         button.dataset.active = "";
       } else {
@@ -98,6 +114,7 @@ function updateButtons() {
   lightButton.disabled = !foreground || !ready || busy || lightPending;
   lightButton.setAttribute("aria-checked", String(light));
   lightState.textContent = light ? "开启" : "关闭";
+  wheelApply.disabled = !foreground || !ready || busy || trimPending || trimRequest;
 }
 
 function clearPress(channel) {
@@ -118,12 +135,21 @@ function showStatus(data) {
   epoch = data.epoch;
   ready = data.ready;
   busy = data.busy;
+  if (data.version) document.querySelector("#app-version").textContent = "v" + data.version;
+  if (data.wheel_trim) {
+    trimPending = data.wheel_trim.pending;
+    wheelResult.textContent = trimMessages[data.wheel_trim.result] || "";
+    const confirmed = data.wheel_trim.confirmed;
+    wheelConfirmed.textContent = confirmed ?
+      `本次连接已确认：左轮 ${confirmed.left}，右轮 ${confirmed.right}` :
+      "当前轮速未知，请填写两侧比例。";
+  }
   if (Number.isInteger(data.light_revision) && data.light_revision >= lightRevision) {
     light = data.light === true;
     lightRevision = data.light_revision;
   }
   statusText.dataset.state = ready && !busy ? "ready" : "off";
-  statusText.textContent = busy ? "另一台设备正在操作" : ready ? "小车已连接" : "等待小车回应";
+  statusText.textContent = trimPending ? "正在调整轮速" : busy ? "另一台设备正在操作" : ready ? "小车已连接" : "等待小车回应";
   address.textContent = data.car;
   battery.textContent = data.battery === null ? "—" :
     `${data.battery}%${data.charging ? " · 充电中" : ""}`;
@@ -181,7 +207,7 @@ async function tick(press, action) {
 }
 
 function begin(channel, direction, input) {
-  if (!foreground || !paired || !ready || busy || active[channel] || document.hidden) return;
+  if (!foreground || !paired || !ready || busy || wheelDialog.open || active[channel] || document.hidden) return;
   showError(null);
   const press = {channel, direction, input, sending: false};
   active[channel] = press;
@@ -261,6 +287,7 @@ const keys = {
 window.addEventListener("keydown", event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof Element && event.target.matches("input, select, textarea")) return;
+  if (wheelDialog.open && event.key !== " ") return;
   const input = keys[event.code] ? event.code : event.key;
   if (event.key === " ") {
     event.preventDefault();
@@ -413,3 +440,36 @@ window.addEventListener("hashchange", () => {
 });
 updateButtons();
 void connectPage();
+
+document.querySelector("#wheel-settings").addEventListener("click", () => {
+  releaseAll();
+  wheelDialog.showModal();
+  updateButtons();
+});
+document.querySelector("#wheel-close").addEventListener("click", () => wheelDialog.close());
+wheelDialog.addEventListener("close", () => {
+  if (trimPending || trimRequest) void emergency();
+  updateButtons();
+});
+document.querySelector("#wheel-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (wheelApply.disabled) return;
+  trimRequest = true;
+  updateButtons();
+  try {
+    const data = await send("wheel_trim", {left: Number(wheelLeft.value), right: Number(wheelRight.value)});
+    showStatus(data);
+    if (data.error) {
+      showError(data.error);
+      wheelResult.textContent = errors[data.error] || "设置请求失败。";
+    }
+  } catch (_) {
+    wheelResult.textContent = "请求结果未知，请等待状态更新。";
+  } finally {
+    trimRequest = false;
+    updateButtons();
+  }
+});
+fetch("/api/version", {cache: "no-store"}).then(response => response.json()).then(data => {
+  document.querySelector("#app-version").textContent = "v" + data.version;
+}).catch(() => {});
